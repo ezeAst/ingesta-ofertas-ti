@@ -129,6 +129,7 @@ services:
       - streamlit
       - run
       - src/ingesta/asistente/app.py
+      - --theme.base=src/ingesta/asistente/tema.toml   # paleta de R 3.2, solo para el asistente
       - --server.address=0.0.0.0
       - --server.port=8502
       - --server.headless=true

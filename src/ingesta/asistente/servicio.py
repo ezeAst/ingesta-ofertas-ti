@@ -164,8 +164,16 @@ _MARCA = re.compile(r"\{\{\s*([^{}]+?)\s*\}\}")
 _CITA = re.compile(r"\[(\d{1,2})\]")
 
 
-def renderizar(crudo: str, turno: Turno) -> str:
-    """Markdown para Streamlit: marcas → etiquetas de color con su %, citas → etiquetas grises."""
+# Colores con nombre de Streamlit; sus tonos reales los fija el tema (`asistente/tema.toml`).
+COLOR_TIPO = {"técnica": "blue", "transversal": "yellow"}
+
+
+def renderizar(crudo: str, turno: Turno, tipo_de: dict[str, str] | None = None) -> str:
+    """Markdown para Streamlit: marcas → etiquetas de color con su %, citas → etiquetas grises.
+
+    El color dice el tipo de competencia (técnica o transversal); en la brecha dice si el
+    usuario ya la tiene (verde) o le falta (naranja)."""
+    tipo_de = tipo_de or {}
     pct = turno.busqueda.porcentajes() if turno.busqueda else {}
     por_minuscula = {n.casefold(): n for n in pct}
     conocidas = {c.casefold() for c in turno.conocidas}
@@ -175,7 +183,7 @@ def renderizar(crudo: str, turno: Turno) -> str:
         nombre = por_minuscula.get(m.group(1).casefold())
         if nombre is None:
             return m.group(1)  # no está en el conteo: queda como texto
-        color = "blue"
+        color = COLOR_TIPO.get(tipo_de.get(nombre, ""), "blue")
         if turno.tipo == "brecha":
             color = "green" if nombre.casefold() in conocidas else "orange"
         return f":{color}-badge[{nombre} · {pct[nombre]} %]"
@@ -241,6 +249,11 @@ class Asistente:
     def modelo(self) -> str:
         return self._llm.modelo if self._llm else "sin LLM"
 
+    @property
+    def tipo_de(self) -> dict[str, str]:
+        """Tipo de cada competencia del catálogo, para colorear etiquetas y barras."""
+        return self._catalogo.tipo_de
+
     # --- punto de entrada ---
     def responder(self, pregunta: str, historial: list[dict], ultima: Busqueda | None) -> Turno:
         """Prepara el turno. Si `turno.flujo` no es None, la interfaz debe consumir
@@ -260,10 +273,10 @@ class Asistente:
             pendiente += trozo
             corte = _corte_seguro(pendiente)
             if corte:
-                yield renderizar(pendiente[:corte], turno)
+                yield renderizar(pendiente[:corte], turno, self.tipo_de)
                 pendiente = pendiente[corte:]
         if pendiente:
-            yield renderizar(pendiente, turno)
+            yield renderizar(pendiente, turno, self.tipo_de)
         turno.texto = limpiar_final("".join(crudo))
         turno.flujo = None
         self._cerrar(turno)

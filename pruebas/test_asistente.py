@@ -300,6 +300,18 @@ def test_etiquetas_con_el_conteo_real():
     assert ":gray-badge[1]" in salida and "[99]" in salida and r"\$10" in salida
 
 
+def test_color_de_etiqueta_segun_tipo_de_competencia():
+    t = Turno("p", "buscar", busqueda=_busqueda(12))
+    tipos = {"Java": "técnica", "Spring Boot": "transversal"}
+    salida = renderizar("{{Java}} y {{Spring Boot}}", t, tipos)
+    assert ":blue-badge[Java · 100 %]" in salida
+    assert ":yellow-badge[Spring Boot · 50 %]" in salida
+    # en la brecha manda tener / faltar, no el tipo
+    b = Turno("p", "brecha", busqueda=_busqueda(12), conocidas=["Java"])
+    salida = renderizar("{{Java}} y {{Spring Boot}}", b, tipos)
+    assert ":green-badge[Java · 100 %]" in salida and ":orange-badge[Spring Boot · 50 %]" in salida
+
+
 def test_streaming_no_parte_marcas_y_cierra_el_turno(busquedas):
     llm = LLMFalso(_herramienta("buscar_ofertas", consulta="java", consulta_alternativa="jvm"))
     llm.redaccion = "Lo que más piden es {{Java}} y {{Spring Boot}} [1][3]."

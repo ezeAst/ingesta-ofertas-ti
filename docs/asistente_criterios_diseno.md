@@ -266,3 +266,14 @@ tesista.
   3. Las citas seguidas [2][3] se separan con un espacio.
 
   El ajuste 1 queda por confirmar con una llamada real.
+
+## Diseño visual (R 3.2, 2026-11-15)
+Mockups en Figma (páginas «Fundamentos» y «Pantallas»), aplicados en `asistente/app.py` y `asistente/tema.toml`:
+- **Paleta:** tríada violeta #6D28D9 · coral #F26B4F · verde #15803D con la regla 60-30-10. El violeta queda solo
+  para acciones y marca. Tipografía Space Grotesk (títulos) + DM Sans (texto). Contraste verificado con WCAG 2.2.
+- **Datos por tipo de competencia:** técnica en verde azulado #0F766E y transversal en ámbar #B45309, en las
+  etiquetas del texto (`renderizar(..., tipo_de)`) y en las barras del recuadro. En la brecha, verde = ya lo tienes
+  y coral = te falta.
+- **Íconos Material** en vez de emojis. Las barras se dibujan con HTML propio porque `st.progress` solo admite el
+  color primario. El único CSS es el fondo violeta del panel del login.
+- El tema se carga con `--theme.base` solo en el servicio `asistente`, así que el panel de gestión no cambia.

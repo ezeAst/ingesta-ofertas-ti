@@ -4,7 +4,7 @@ El LLM solo propone argumentos: el código los valida contra el catálogo (los v
 vocabulario de R 1.3 se descartan) y ejecuta la búsqueda.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from pymongo.database import Database
 
@@ -96,15 +96,33 @@ class Catalogo:
     categorias: tuple[str, ...]
     tipos: tuple[str, ...]
     niveles: tuple[str, ...]
+    # Tipo de cada competencia («técnica» o «transversal»): la interfaz colorea por tipo.
+    tipo_de: dict[str, str] = field(default_factory=dict, compare=False)
 
     @classmethod
     def desde_bd(cls, bd: Database) -> "Catalogo":
         ofertas = bd.ofertas_laborales
+        tipo_de = {
+            d["_id"]: d["tipo"]
+            for d in ofertas.aggregate(
+                [
+                    {"$unwind": "$competencias"},
+                    {
+                        "$group": {
+                            "_id": "$competencias.nombre",
+                            "tipo": {"$first": "$competencias.tipo"},
+                        }
+                    },
+                ]
+            )
+            if d.get("_id") and d.get("tipo")
+        }
         return cls(
             competencias=tuple(sorted(ofertas.distinct("competencias.nombre"))),
             categorias=tuple(sorted(ofertas.distinct("competencias.categoria"))),
             tipos=tuple(sorted(ofertas.distinct("competencias.tipo"))),
             niveles=tuple(sorted(ofertas.distinct("competencias.nivel_requerido"))),
+            tipo_de=tipo_de,
         )
 
 

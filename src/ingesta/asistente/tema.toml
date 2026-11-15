@@ -1,0 +1,51 @@
+# Tema del asistente (R 3.2). Lo carga compose.yaml con --theme.base, así no afecta al panel.
+# Fuente de verdad: mockups de Figma (página «Fundamentos») y docs/asistente_criterios_diseno.md.
+#
+# Tríada violeta (263°) – coral (17°) – verde (142°) con la regla 60-30-10:
+#   60 % neutros teñidos de violeta, 30 % violeta de marca (solo acciones), 10 % datos.
+# Los nombres de color de Streamlit se reasignan a significados del asistente:
+#   blue   → competencia técnica (verde azulado)    yellow → competencia transversal (ámbar)
+#   green  → «ya lo tienes»                          orange → «te falta» (coral)
+#   gray   → citas [n] y metadatos                   violet → marca
+# Contraste (WCAG 2.2): texto 14,9:1; primario 7,1:1 con texto blanco; texto de cada etiqueta
+# sobre su fondo ≥ 6:1.
+
+[theme]
+base = "light"
+primaryColor = "#6D28D9"
+backgroundColor = "#FAF5FF"
+secondaryBackgroundColor = "#FFFFFF"
+textColor = "#1E1B4B"
+linkColor = "#1E1B4B"
+linkUnderline = false
+borderColor = "#DDD6FE"
+showWidgetBorder = true
+showSidebarBorder = true
+baseRadius = "10px"
+buttonRadius = "10px"
+
+font = "'DM Sans':https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap"
+headingFont = "'Space Grotesk':https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&display=swap"
+baseFontSize = 15
+headingFontSizes = ["30px", "22px", "18px", "16px", "14px", "12px"]
+headingFontWeights = [700, 600, 600, 600, 500, 500]
+
+blueColor = "#0F766E"
+blueBackgroundColor = "#CCFBF1"
+blueTextColor = "#134E4A"
+yellowColor = "#B45309"
+yellowBackgroundColor = "#FEF3C7"
+yellowTextColor = "#78350F"
+greenColor = "#15803D"
+greenBackgroundColor = "#DCFCE7"
+greenTextColor = "#14532D"
+orangeColor = "#F26B4F"
+orangeBackgroundColor = "#FDE7E1"
+orangeTextColor = "#9A3412"
+violetColor = "#6D28D9"
+violetBackgroundColor = "#EDE9FE"
+violetTextColor = "#4C1D95"
+grayColor = "#475569"
+grayBackgroundColor = "#F1F5F9"
+grayTextColor = "#334155"
+redColor = "#DC2626"
