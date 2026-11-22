@@ -34,6 +34,14 @@ BOTON_FUENTES = "¿De dónde sale esto?"
 BOTON_FALTA = "¿Qué me falta?"
 BOTON_JUNIOR = "¿Y para junior?"
 _PATRON_BOTON_OFERTA = re.compile(r"^Háblame de la oferta (\d+)$")
+# Pedir las fuentes no necesita interpretar nada: se resuelve en código, como los botones (D4).
+# Lote real de R 3.4, corrida 3: «¿De dónde sacaste esa información?» llegó a volver a buscar.
+_PATRON_FUENTES = re.compile(
+    r"\bde\s+d[oó]nde\s+(sale|salen|sali[oó]|sacaste|sacas|viene|vienen|obtuviste|proviene)\b"
+    r"|\b(cu[aá]les|qu[eé])\s+(son|fueron)\s+(las|tus)\s+fuentes\b"
+    r"|^\s*¿?\s*fuentes\s*\??\s*$",
+    re.IGNORECASE,
+)
 
 
 def boton_oferta(n: int) -> str:
@@ -293,7 +301,7 @@ class Asistente:
 
     # --- enrutamiento ---
     def _resolver(self, pregunta: str, historial: list[dict], ultima: Busqueda | None) -> Turno:
-        if pregunta == BOTON_FUENTES:
+        if pregunta == BOTON_FUENTES or (ultima and _PATRON_FUENTES.search(pregunta)):
             return self._fuentes(pregunta, ultima)
         if m := _PATRON_BOTON_OFERTA.match(pregunta):
             return self._oferta(pregunta, int(m.group(1)), ultima, historial, Uso(), [])

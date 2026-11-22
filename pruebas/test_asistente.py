@@ -143,6 +143,28 @@ def test_boton_fuentes_no_llama_al_llm_y_reutiliza_la_busqueda(busquedas):
     assert (t.uso.entrada, t.costo) == (0, 0)
 
 
+@pytest.mark.parametrize(
+    "pregunta",
+    [
+        "¿De dónde sacaste esa información?",
+        "¿de donde sale esto?",
+        "¿Cuáles son las fuentes?",
+        "Fuentes",
+    ],
+)
+def test_pedir_fuentes_escrito_se_resuelve_en_codigo(busquedas, pregunta):
+    registro, _ = busquedas
+    llm = LLMFalso()
+    t = _asistente(llm).responder(pregunta, [], _busqueda())
+    assert t.tipo == "fuentes" and not llm.decisiones and not registro
+
+
+def test_fuentes_escrito_sin_busqueda_previa_pasa_por_el_llm(busquedas):
+    llm = LLMFalso(RespuestaLLM("Todavía no busqué ofertas."))  # sin herramienta: responde directo
+    t = _asistente(llm).responder("¿De dónde sacas tus datos?", [], None)
+    assert llm.decisiones and t.tipo == "directa"
+
+
 def test_boton_oferta_envia_solo_esa_oferta(busquedas):
     llm = LLMFalso(redaccion="Es un puesto de backend [2] que pide {{Java}}.")
     a = _asistente(llm)
@@ -245,7 +267,8 @@ def test_respuesta_directa_sin_herramienta(busquedas):
 
 def test_herramienta_mostrar_fuentes_no_redacta():
     llm = LLMFalso(_herramienta("mostrar_fuentes"))
-    t = _asistente(llm).responder("¿de dónde sacaste eso?", [], _busqueda())
+    # Una frase que el patrón de fuentes no reconoce: la decide el LLM.
+    t = _asistente(llm).responder("¿Esto lo inventaste o es real?", [], _busqueda())
     assert t.tipo == "fuentes" and not llm.redacciones and t.uso.entrada == 1000
 
 
@@ -322,7 +345,7 @@ def test_streaming_no_parte_marcas_y_cierra_el_turno(busquedas):
     assert t.texto == llm.redaccion and t.citas == [1, 3] and t.flujo is None
     assert (t.uso.entrada, t.uso.salida, t.uso.razonamiento) == (3000, 350, 100)
     assert t.costo == pytest.approx((3000 * 0.20 + 350 * 1.20) / 1e6)
-    assert t.prompts == ["decision@2", "respuesta@1"]
+    assert t.prompts == ["decision@6", "respuesta@1"]
     assert ":gray-badge[1] :gray-badge[3]" in salida  # citas seguidas, separadas (lote 1)
 
 
@@ -340,7 +363,13 @@ def test_regla_de_tipos_en_el_prompt_de_decision():
     from ingesta.asistente.servicio import cargar_prompt
 
     texto, version = cargar_prompt("decision")
-    assert version == "decision@2" and "casi siempre vacío" in texto
+    assert version == "decision@6" and "casi siempre vacío" in texto
+    assert "«¿qué estudio?»" in texto and "No busques" in texto  # HU-16: repregunta
+    assert "no recomiendas formación" in texto  # alcance: sin cursos ni rutas (HU-13)
+    assert (
+        "aunque nombre un puesto distinto" in texto
+    )  # HU-09: «sé X, ¿qué me falta?» va a la brecha
+    assert "eso ya basta: usa buscar_ofertas" in texto  # HU-16: un área ya es una consulta concreta
 
 
 def test_modo_sin_llm_usa_plantilla_con_etiquetas(busquedas):

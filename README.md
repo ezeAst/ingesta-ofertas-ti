@@ -6,6 +6,7 @@ El código se versiona en GitHub (https://github.com/ezeAst/ingesta-ofertas-ti).
 - Decisiones de implementación: `../resultados/apoyo R 2.3/R 2.3 - Decisiones de implementacion.md`
 - Plan de pruebas funcionales: [`docs/plan_de_pruebas_funcionales.md`](docs/plan_de_pruebas_funcionales.md)
 - Base de conocimiento (R 2.4): decisiones en `../resultados/apoyo R 2.4/R 2.4 - Decisiones de diseno.md` y plan de pruebas en [`docs/plan_de_pruebas_base_conocimiento.md`](docs/plan_de_pruebas_base_conocimiento.md)
+- Asistente conversacional (R 3.4): plan de pruebas en [`docs/plan_de_pruebas_asistente.md`](docs/plan_de_pruebas_asistente.md) y evidencia del lote real en [`docs/evidencias/`](docs/evidencias/)
 
 ## Arquitectura
 
