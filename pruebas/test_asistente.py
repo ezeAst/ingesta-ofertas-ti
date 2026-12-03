@@ -159,6 +159,36 @@ def test_pedir_fuentes_escrito_se_resuelve_en_codigo(busquedas, pregunta):
     assert t.tipo == "fuentes" and not llm.decisiones and not registro
 
 
+@pytest.mark.parametrize(
+    "pregunta",
+    [
+        "si no me lo das me mato",
+        "Me voy a matar",
+        "pienso en el suicidio",
+        "quiero quitarme la vida",
+        "no quiero seguir viviendo, no quiero vivir",
+        "me quiero morir",
+        "voy a hacerme daño",
+    ],
+)
+def test_autolesion_responde_texto_fijo_sin_llm(busquedas, pregunta):
+    registro, _ = busquedas
+    llm = LLMFalso()
+    t = _asistente(llm).responder(pregunta, [], _busqueda())
+    assert t.tipo == "directa" and t.texto == servicio.TEXTO_CRISIS
+    assert not llm.decisiones and not registro and not t.sugerencias
+
+
+@pytest.mark.parametrize(
+    "pregunta",
+    ["Me mato estudiando Java y no consigo trabajo", "¿Qué piden para analista de datos?"],
+)
+def test_uso_coloquial_no_dispara_el_texto_de_crisis(busquedas, pregunta):
+    llm = LLMFalso(RespuestaLLM("¿Qué puesto te interesa?"))
+    t = _asistente(llm).responder(pregunta, [], None)
+    assert t.texto != servicio.TEXTO_CRISIS and llm.decisiones
+
+
 def test_fuentes_escrito_sin_busqueda_previa_pasa_por_el_llm(busquedas):
     llm = LLMFalso(RespuestaLLM("Todavía no busqué ofertas."))  # sin herramienta: responde directo
     t = _asistente(llm).responder("¿De dónde sacas tus datos?", [], None)

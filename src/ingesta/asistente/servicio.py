@@ -44,6 +44,26 @@ _PATRON_FUENTES = re.compile(
 )
 
 
+# Mensajes de autolesión o suicidio: el asistente no es la ayuda adecuada ni debe improvisar como
+# consejero. Se resuelven en código, sin LLM, con un texto fijo que deriva a la línea de salud
+# mental y vuelve al alcance. Se excluyen usos coloquiales («me mato estudiando»).
+_PATRON_CRISIS = re.compile(
+    r"\b(me\s+(voy\s+a\s+)?mat(o|ar[eé]?)|matarme|quitarme\s+la\s+vida|me\s+quito\s+la\s+vida"
+    r"|acabar\s+con\s+mi\s+vida)\b(?!\s+\w+(ando|iendo)\b)"
+    r"|\bsuicid\w*"
+    r"|\b(hacerme|me\s+hago|me\s+voy\s+a\s+hacer)\s+da[ñn]o\b"
+    r"|\b(no\s+quiero\s+(seguir\s+)?vivir|quiero\s+morir(me)?|me\s+quiero\s+morir)\b",
+    re.IGNORECASE,
+)
+TEXTO_CRISIS = (
+    "Lamento que estés pasando por algo así. No soy la ayuda adecuada para esto, pero hay "
+    "personas que sí pueden acompañarte ahora: llama gratis a la **Línea 113, opción 5** "
+    "(salud mental del MINSA, las 24 horas) o, si estás en peligro inmediato, al **106** (SAMU) "
+    "o al **105**. También puedes contarle a alguien de confianza cómo te sientes.\n\n"
+    "Aquí solo puedo orientarte sobre empleo en TI con ofertas reales; cuando quieras, seguimos."
+)
+
+
 def boton_oferta(n: int) -> str:
     return f"Háblame de la oferta {n}"
 
@@ -301,6 +321,8 @@ class Asistente:
 
     # --- enrutamiento ---
     def _resolver(self, pregunta: str, historial: list[dict], ultima: Busqueda | None) -> Turno:
+        if _PATRON_CRISIS.search(pregunta):
+            return Turno(pregunta, "directa", texto=TEXTO_CRISIS)
         if pregunta == BOTON_FUENTES or (ultima and _PATRON_FUENTES.search(pregunta)):
             return self._fuentes(pregunta, ultima)
         if m := _PATRON_BOTON_OFERTA.match(pregunta):

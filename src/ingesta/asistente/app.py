@@ -5,6 +5,7 @@ El diseño sigue los mockups de Figma de R 3.2; los colores vienen del tema (`te
 """
 
 from html import escape
+from itertools import chain
 
 import streamlit as st
 
@@ -58,6 +59,28 @@ COLOR_BARRA = {
     "transversal": ("#B45309", "#FEF3C7"),
     "falta": ("#F26B4F", "#FDE7E1"),
 }
+
+# Indicador de «pensando». No se usa st.spinner: aparece recién a los 0,5 s y se cierra antes de
+# que llegue el primer trozo del LLM, así que a veces no se veía y otras se cortaba en el hueco.
+_PENSANDO = (
+    "<style>"
+    "@keyframes pensando{0%,80%,100%{opacity:.25;transform:translateY(0)}"
+    "40%{opacity:1;transform:translateY(-3px)}}"
+    ".pensando{display:flex;align-items:center;gap:10px;color:#475569;font-size:15px;"
+    "min-height:28px}"
+    ".pensando i{width:7px;height:7px;border-radius:50%;background:#6D28D9;display:inline-block;"
+    "animation:pensando 1.2s infinite ease-in-out}"
+    ".pensando i:nth-child(2){animation-delay:.15s}.pensando i:nth-child(3){animation-delay:.3s}"
+    "@media (prefers-reduced-motion:reduce){.pensando i{animation:none;opacity:.6}}"
+    "</style>"
+    '<div class="pensando" role="status" aria-live="polite">'
+    '<span style="display:flex;gap:4px"><i></i><i></i><i></i></span><span>{texto}</span></div>'
+)
+
+
+def _pensando(lugar, texto: str) -> None:
+    lugar.html(_PENSANDO.replace("{texto}", escape(texto)))
+
 
 st.set_page_config(
     page_title="Orientación profesional en TI", page_icon=":material/work:", layout="centered"
@@ -358,11 +381,13 @@ def fuentes(t: Turno, indice: int, historial: Historial) -> None:
         titulo = "Oferta citada"
     else:
         titulo = "Fuentes" if t.citas else "Ofertas más relevantes"
-    st.markdown(f"**:material/link: {titulo}**")
+    cantidad = f"{len(numeros)} oferta" + ("s" if len(numeros) != 1 else "")
+    # Plegado: las tarjetas solo ocupan sitio si el usuario las abre (no empujan la pantalla).
+    desplegable = st.expander(f"**{titulo}** · {cantidad}", icon=":material/link:")
     for n in numeros:
         o = b.ofertas[n - 1]
         fecha = o.fecha_publicacion.strftime("%d/%m/%Y") if o.fecha_publicacion else "s/f"
-        with st.container(border=True):
+        with desplegable, st.container(border=True):
             col_texto, col_boton = st.columns([12, 1], vertical_alignment="center")
             col_texto.markdown(
                 f":gray-badge[{n}] **[{_md(o.titulo)}]({o.url})** :gray[:material/open_in_new:]"
@@ -417,14 +442,19 @@ def procesar(pregunta: str, asistente: Asistente, historial: Historial) -> None:
     with st.chat_message("user", avatar=AVATAR["user"]):
         st.markdown(pregunta)
     with st.chat_message("assistant", avatar=AVATAR["assistant"]):
+        # El indicador se ve desde el primer instante y sigue hasta que hay texto que mostrar.
+        indicador = st.empty()
+        _pensando(indicador, "Buscando en las ofertas…")
         try:
-            with st.spinner("Buscando en las ofertas…"):
-                turno = asistente.responder(
-                    pregunta, _historial_llm(turnos), _ultima_busqueda(turnos)
-                )
+            turno = asistente.responder(pregunta, _historial_llm(turnos), _ultima_busqueda(turnos))
             if turno.flujo is not None:
-                st.write_stream(asistente.transmitir(turno))
+                _pensando(indicador, "Redactando la respuesta…")
+                flujo = asistente.transmitir(turno)
+                primero = next(flujo, None)  # espera al primer trozo con el indicador visible
+                indicador.empty()
+                st.write_stream(chain([primero] if primero else [], flujo))
             else:
+                indicador.empty()
                 st.markdown(renderizar(turno.texto, turno, asistente.tipo_de))
         except ErrorLLM as e:
             st.session_state.error = (pregunta, str(e))
