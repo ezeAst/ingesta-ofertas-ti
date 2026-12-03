@@ -78,6 +78,64 @@ _PENSANDO = (
 )
 
 
+# Scroll libre durante el streaming. Con st.chat_input, Streamlit (1.64) pega la página al final
+# con una animación que se reinicia con cada trozo de texto; una rueda del ratón durante esa
+# animación solo la corta, y 17 ms después vuelve a bajar: no se podía subir mientras el LLM
+# escribía. Si el usuario sube (rueda, barra, táctil o teclado), se ignora la bajada automática
+# hasta que vuelve al final por su cuenta o envía otra pregunta.
+_SCROLL_LIBRE = """<script>
+(() => {
+  if (window.__scrollLibre) return;
+  window.__scrollLibre = true;
+  const SEL = '[data-testid="stAppScrollToBottomContainer"]';
+  const NATIVO = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop");
+  const TECLAS = ["PageUp", "ArrowUp", "Home"];
+  let libre = false, gesto = 0;
+  const marcar = () => { gesto = Date.now(); };
+  // Al enviar una pregunta se baja al final: así Streamlit vuelve a seguir la respuesta nueva.
+  const seguir = () => {
+    libre = false;
+    for (const ms of [50, 400]) setTimeout(() => {
+      const m = document.querySelector(SEL);
+      if (m) NATIVO.set.call(m, m.scrollHeight);
+    }, ms);
+  };
+  function preparar(m) {
+    if (m.__scrollLibre) return;
+    m.__scrollLibre = true;
+    let previo = NATIVO.get.call(m);
+    Object.defineProperty(m, "scrollTop", {
+      configurable: true,
+      get() { return NATIVO.get.call(this); },
+      set(v) { if (!(libre && v > NATIVO.get.call(this))) NATIVO.set.call(this, v); },
+    });
+    m.addEventListener("wheel", (e) => { if (e.deltaY < 0) libre = true; },
+                       { capture: true, passive: true });
+    m.addEventListener("scroll", () => {
+      const actual = NATIVO.get.call(m);
+      if (actual < previo - 1 && Date.now() - gesto < 1000) libre = true;
+      if (m.scrollHeight - m.clientHeight - actual < 4) libre = false;
+      previo = actual;
+    }, { passive: true });
+  }
+  addEventListener("pointerdown", marcar, { capture: true, passive: true });
+  addEventListener("touchmove", marcar, { capture: true, passive: true });
+  addEventListener("keydown", (e) => {
+    const t = e.target, campo = t.closest && t.closest("textarea, input");
+    if (TECLAS.includes(e.key) && !campo) { marcar(); libre = true; }
+    const chat = t.closest && t.closest('[data-testid="stChatInput"]');
+    if (e.key === "Enter" && !e.shiftKey && chat && t.value.trim()) seguir();
+  }, true);
+  const ENVIA = '[data-testid="stChatInputSubmitButton"], [class*="st-key-ej-"], '
+    + '[class*="st-key-s-"]';
+  addEventListener("click", (e) => {
+    if (e.target.closest && e.target.closest(ENVIA)) seguir();
+  }, true);
+  setInterval(() => { const m = document.querySelector(SEL); if (m) preparar(m); }, 500);
+})();
+</script>"""
+
+
 def _pensando(lugar, texto: str) -> None:
     lugar.html(_PENSANDO.replace("{texto}", escape(texto)))
 
@@ -237,6 +295,7 @@ def pantalla_entrada(cuentas: Cuentas) -> None:
 def barra_lateral(asistente: Asistente, historial: Historial) -> None:
     uid = st.session_state.usuario["_id"]
     with st.sidebar:
+        st.html(_SCROLL_LIBRE, unsafe_allow_javascript=True)  # texto fijo, sin datos del usuario
         st.markdown("### :violet[:material/work:] Orientación en TI")
         st.caption("Mercado laboral de TI · Perú")
         en_guardadas = st.session_state.vista == "guardadas"
@@ -433,8 +492,12 @@ def mostrar_turno(
         st.markdown(renderizar(t.texto, t, tipo_de))
         recuadro_datos(t, p, tipo_de)
         fuentes(t, indice, historial)
-        if ultimo:
-            sugerencias(t, indice)
+        # Hueco fijo (como la bienvenida): al enviar otra pregunta, los botones del último turno
+        # desaparecen en el acto en lugar de quedar atenuados mientras se escribe la respuesta.
+        hueco = st.empty()
+        if ultimo and t.sugerencias:
+            with hueco.container():
+                sugerencias(t, indice)
 
 
 def procesar(pregunta: str, asistente: Asistente, historial: Historial) -> None:
@@ -471,6 +534,29 @@ def procesar(pregunta: str, asistente: Asistente, historial: Historial) -> None:
     st.rerun()
 
 
+def _bienvenida() -> None:
+    st.space("large")
+    st.markdown("## :violet[:material/auto_awesome:]", text_alignment="center")
+    st.title("¿Qué quieres saber del mercado laboral de TI?", text_alignment="center")
+    st.markdown(
+        ":gray[Te respondo con ofertas laborales reales: qué competencias piden, en qué "
+        "ofertas aparece cada dato y qué te falta frente a lo que piden.]",
+        text_alignment="center",
+    )
+    st.space("small")
+    columnas = st.columns(2)
+    for i, (caso, ejemplo) in enumerate(EJEMPLOS):
+        with columnas[i % 2]:
+            if st.button(f":violet[**{caso}**]  \n{ejemplo}", key=f"ej-{i}", width="stretch"):
+                st.session_state.pendiente = ejemplo
+                st.rerun()
+    st.caption(
+        "Respuestas basadas en ofertas reales de portales de empleo del Perú. "
+        "Comprueba cada dato en su oferta de origen.",
+        text_alignment="center",
+    )
+
+
 def pantalla_chat(asistente: Asistente, historial: Historial, p) -> None:
     turnos: list[Turno] = st.session_state.turnos
     # La pregunta se lee antes de dibujar: si hay una en proceso, no se muestran la bienvenida,
@@ -481,27 +567,14 @@ def pantalla_chat(asistente: Asistente, historial: Historial, p) -> None:
     if pregunta:
         st.session_state.pop("error", None)
 
+    # La bienvenida vive en un solo hueco, siempre en la misma posición. Streamlit deja a la vista
+    # los elementos de la ejecución anterior hasta que termina la actual: si la bienvenida fueran
+    # elementos sueltos, quedaría de fondo bajo la respuesta en streaming y ocuparía el final de la
+    # página (el scroll se iba hacia ella). Así, al preguntar, el hueco se vacía en el acto.
+    bienvenida = st.empty()
     if not turnos and not pregunta:
-        st.space("large")
-        st.markdown("## :violet[:material/auto_awesome:]", text_alignment="center")
-        st.title("¿Qué quieres saber del mercado laboral de TI?", text_alignment="center")
-        st.markdown(
-            ":gray[Te respondo con ofertas laborales reales: qué competencias piden, en qué "
-            "ofertas aparece cada dato y qué te falta frente a lo que piden.]",
-            text_alignment="center",
-        )
-        st.space("small")
-        columnas = st.columns(2)
-        for i, (caso, ejemplo) in enumerate(EJEMPLOS):
-            with columnas[i % 2]:
-                if st.button(f":violet[**{caso}**]  \n{ejemplo}", key=f"ej-{i}", width="stretch"):
-                    st.session_state.pendiente = ejemplo
-                    st.rerun()
-        st.caption(
-            "Respuestas basadas en ofertas reales de portales de empleo del Perú. "
-            "Comprueba cada dato en su oferta de origen.",
-            text_alignment="center",
-        )
+        with bienvenida.container():
+            _bienvenida()
     for i, t in enumerate(turnos):
         mostrar_turno(
             t,
